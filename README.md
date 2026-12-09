@@ -1,2 +1,23 @@
-# ipv6-security-assessment
-methodology for assessing ipv6 deployments where dual-stack blind spots and legacy filtering assumptions create exposure
+# IPv6 Security Assessment
+
+Most enterprise and telco networks run dual-stack, and the IPv6 side was almost never engineered with the discipline of the v4 side. The assessment thesis is simple: attackers prefer IPv6 because defenders forget it. The work is measuring the asymmetry - firewall parity, first-hop security, monitoring coverage - and reporting the bypass channel that the asymmetry creates, not the protocol itself.
+
+## Dual-stack parity: the bypass test
+
+The core test is enforcement parity between address families. Take the v4 firewall rulebase and its v6 counterpart and diff them at the policy level: which zones, which services, which any-rules. A v6 rulebase with a default-permit posture next to a v4 default-deny one is the cleanest finding in network security, and it is common enough that I check it first on every engagement. Then test it empirically - a routing probe with a v6 source answers the parity question in one packet, from a host that has both stacks. The same parity test applies to NAC (does the access control solution evaluate v6 at all?), IDS/IPS sensor coverage (are the sensors watching v6 traffic?), and WAF/proxy enforcement, where v6 egress frequently skips the explicit proxy entirely because the PAC file and the appliance were built for v4.
+
+The monitoring parity question is the one that elevates everything: does the SOC's tooling actually render v6? Ask to see a v6 flow in their SIEM and their flow collector. A logging gap is a finding on its own, and it converts every other v6 finding from "exposure" to "undetectable exposure", which is a different severity conversation. I have watched a client discover during the assessment that their NetFlow tooling had been discarding v6 records for a year - the vendor upgrade note had said so, in a changelog nobody reads.
+
+## Link-local and first-hop security
+
+On the LAN, the v6 attack surface is the control plane nobody hardened: rogue Router Advertisement (an attacker announcing themselves as default router - RA Guard and its deployment coverage is the control, and its notorious bypass history against switch implementations matters to the report), neighbor-discovery spoofing (the ND equivalent of ARP spoofing, countered by the v6 analog of dynamic ARP inspection), and DHCPv6 spoofing. The assessment question is deployment coverage: on which VLANs are first-hop protections enabled? The typical finding is protection on the corporate VLANs and nothing on the voice, IoT, printer or building-management VLANs where v6 was enabled by the platform default. Also check whether v6 is even supposed to be on those VLANs: unmanaged dual-stack on an OT segment is an architecture finding before it is a protocol finding.
+
+## Addressing plan and transition mechanisms
+
+Review the address plan as a governance artifact: stable addressing for infrastructure (you cannot write firewall rules or audit against ephemeral hosts), privacy-extension policy appropriate per segment (endpoints rotating addresses breaks their own incident forensics; a policy either way is fine, an accident is not), and the prefix delegation design on telco fixed-access or mobile-core deployments, where PD scope and route-leak behavior between the access and core domains is telco-specific work with its own failure history. Transition mechanisms are the archaeology pass: 6to4 and Teredo remnants (protocol-relayed by modern OSes but still present on long-lived server builds and appliances), broker-based tunnels someone installed in 2015, and NAT64/DNS64 deployments whose DNS64 behavior can quietly rewrite DNSSEC validation and whose NAT64 pool is a NAT bypass surface worth probing.
+
+## Reporting the asymmetry, not the protocol
+
+Report findings as defender-asymmetry statements: "v4 is filtered, v6 is not, therefore control X is bypassable" is a finding a CISO acts on; "consider improving IPv6 security" is not. Anchor to RFC 7381 (enterprise v6 deployment guidelines) and the relevant CIS v6 guidance, and structure remediation by parity table: control, v4 state, v6 state, owner. The parity table is the deliverable that survives, because closing it is a multi-quarter program and the client needs the artifact, not the paragraph. On telco estates, separate the enterprise LAN assessment from the mobile-core and fixed-access v6 work; they have different owners, different vendors and different threat models, and merging them produces a report neither team reads.
+
+Scope and authorization. IPv6 testing uses the same scope, windows and volume discipline as the v4 assessment, with explicit inclusion of the v6 prefixes in the scope document (scope letters that name only v4 ranges are a real contract problem), and any first-hop or RA testing occurs only on client-designated isolated segments in change windows.
