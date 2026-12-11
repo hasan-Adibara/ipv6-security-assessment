@@ -1,0 +1,32 @@
+# Lab for ipv6-security-assessment. The sysctl audit runs anywhere Linux;
+# the live RA-spoof half needs a switched segment, so the lab recipe below is
+# a two-VM (or netns) setup with radvd as the rogue router.
+#
+# One-shot (from this directory):
+#   docker compose up -d            # hardening-target container
+#   docker compose exec target sh -c "sysctl -w net.ipv6.conf.all.accept_ra=1 >/dev/null"
+#   docker compose exec target python /poc.sh    # poc.sh runs under sh? no --
+#   # run from the host instead:
+#   sudo ../v5-poc/ipv6-security-assessment-poc.sh --listen 10
+#   docker compose down -v
+#
+# Live RA-spoof recipe (two Linux VMs / netns on one bridge, 20 minutes):
+#   1. Victim VM: stock Ubuntu, v6 enabled, accept_ra=1 (default).
+#   2. Attacker VM: apt install radvd; advertise a /64 with a high
+#      preference on the same segment; enable net.ipv6.conf.all.forwarding=1.
+#   3. Run the poc on the victim with --listen 10: it shows TWO RA sources;
+#      the one that is not your gateway is the spoof.
+#   4. On the victim, `ip -6 route show default` now lists two default
+#      routes -- the MITM primitive, before any traffic flows.
+#   5. Remediate and re-run: accept_ra=0 and accept_redirects=0 leave the
+#      spoof announcing into the void, and the verdict exits clean.
+
+services:
+  target:
+    image: ubuntu:24.04
+    command: sleep infinity
+    sysctls:
+      - net.ipv6.conf.all.accept_ra=1
+      - net.ipv6.conf.default.accept_ra=1
+    volumes:
+      - ../v5-poc/ipv6-security-assessment-poc.sh:/poc.sh:ro
